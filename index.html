@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每日中文 - 風馳電掣 (2D Vector Loop Animation)</title>
+    <style>
+        /* ================= 宣紙質感背景與基礎排版 ================= */
+        :root {
+            --ink-color: #2c2825;
+            --red-seal: #b22222;
+            --paper-bg: #fdf8ef;
+            --paper-dark: #e8dcc7;
+        }
+
+        body {
+            /* 宣紙紋理生成 */
+            background-color: var(--paper-bg);
+            background-image: 
+                url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="noiseFilter"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noiseFilter)" opacity="0.04"/></svg>'),
+                radial-gradient(circle at center, var(--paper-bg) 0%, var(--paper-dark) 100%);
+            color: var(--ink-color);
+            font-family: "DFKai-SB", "BiauKai", "Kaiti TC", "KaiTi", "PMingLiU", serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ================= 頁首與標題 ================= */
+        header.top-header {
+            width: 100%;
+            max-width: 1000px;
+            padding: 30px 20px 10px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+        }
+
+        .brand-container {
+            display: flex;
+            align-items: center;
+            border-bottom: 2px solid var(--ink-color);
+            padding-bottom: 10px;
+        }
+
+        .brand-seal {
+            background-color: var(--red-seal);
+            color: var(--paper-bg);
+            font-size: 18px;
+            padding: 4px 8px;
+            border-radius: 2px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            margin-right: 12px;
+        }
+
+        .brand-title {
+            font-size: 32px;
+            margin: 0;
+            color: var(--ink-color);
+            font-weight: normal;
+            letter-spacing: 4px;
+        }
+
+        .brand-divider {
+            width: 2px;
+            height: 24px;
+            background-color: rgba(0,0,0,0.2);
+            margin: 0 15px;
+        }
+
+        .brand-subtitle {
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            color: #666;
+            letter-spacing: 2px;
+            margin-top: 4px;
+        }
+
+        /* ================= 主視覺區塊 ================= */
+        .main-stage {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 40px;
+            width: 100%;
+            max-width: 1000px;
+            padding: 0 20px;
+            box-sizing: border-box;
+            margin-top: 10px;
+        }
+
+        /* --- Canvas 動畫區 --- */
+        .canvas-container {
+            flex: 1 1 600px;
+            max-width: 100%;
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            max-height: 400px;
+        }
+
+        /* --- 書法成語與精確注音排版區 --- */
+        .idiom-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            padding-top: 10px;
+        }
+
+        .char-group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 田字格設計 */
+        .tian-zi-ge {
+            width: 80px;
+            height: 80px;
+            border: 2px solid var(--red-seal);
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(255, 255, 255, 0.3);
+        }
+
+        .tian-zi-ge::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: 0; right: 0;
+            border-top: 1px dashed var(--red-seal);
+            opacity: 0.6;
+        }
+
+        .tian-zi-ge::after {
+            content: '';
+            position: absolute;
+            left: 50%; top: 0; bottom: 0;
+            border-left: 1px dashed var(--red-seal);
+            opacity: 0.6;
+        }
+
+        .hanzi {
+            font-size: 60px;
+            z-index: 2;
+            color: var(--ink-color);
+            line-height: 1;
+            /* 模擬書法微透感 */
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1); 
+        }
+
+        /* 注音區塊 - 強制水平寫作模式搭配 Flex 直排，確保「ㄧ」平躺且聲調精準 */
+        .bopomofo-block {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            margin-left: 8px;
+            line-height: 1.1;
+            font-family: "Arial", "Heiti TC", sans-serif; /* 注音使用黑體較清晰 */
+            font-weight: 600;
+            font-size: 16px;
+            width: 20px;
+            /* 絕對防止注音符號被旋轉 */
+            writing-mode: horizontal-tb; 
+        }
+
+        .bpmf-char {
+            display: block;
+            text-align: center;
+        }
+
+        /* 聲調絕對定位設定 */
+        .tone {
+            position: absolute;
+            left: 100%;
+            font-size: 14px;
+            line-height: 1;
+        }
+        
+        /* 針對各字聲調的精確微調 */
+        /* 馳 (ㄔˊ) - ˊ在ㄔ的右側偏下 */
+        .tone-2-chi { top: 50%; transform: translateY(-50%); } 
+        /* 電 (ㄉㄧㄢˋ) - ˋ在ㄢ的右側 */
+        .tone-4-dian { bottom: 0; }
+        /* 掣 (ㄔㄜˋ) - ˋ在ㄜ的右側 */
+        .tone-4-che { bottom: 0; }
+
+        /* ================= 底部說明區 ================= */
+        footer {
+            width: 100%;
+            max-width: 900px;
+            margin-top: 40px;
+            margin-bottom: 40px;
+            padding: 30px;
+            background: rgba(255, 255, 255, 0.4);
+            border-left: 4px solid var(--red-seal);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
+            box-sizing: border-box;
+        }
+
+        footer h2 {
+            font-size: 20px;
+            color: var(--red-seal);
+            margin-top: 0;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(178,34,34,0.2);
+            padding-bottom: 5px;
+            display: inline-block;
+        }
+
+        footer p {
+            font-size: 17px;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            text-align: justify;
+        }
+
+        footer p:last-child {
+            margin-bottom: 0;
+        }
+
+        /* 響應式調整 */
+        @media (max-width: 768px) {
+            .main-stage { flex-direction: column; align-items: center; }
+            .idiom-container { flex-direction: row; flex-wrap: wrap; gap: 20px; }
+            .char-group { margin-bottom: 10px; }
+            canvas { height: auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="top-header">
+        <div class="brand-container">
+            <div class="brand-seal">每日</div>
+            <h1 class="brand-title">中文</h1>
+            <div class="brand-divider"></div>
+            <div class="brand-subtitle">DAILY CHINESE</div>
+        </div>
+    </header>
+
+    <main class="main-stage">
+        <!-- 左側/上方：Canvas 動畫區 -->
+        <div class="canvas-container">
+            <!-- 設定一個基準解析度，JS 會根據 DPR 自動縮放 -->
+            <canvas id="animCanvas" width="800" height="400"></canvas>
+        </div>
+
+        <!-- 右側/下方：書法田字格與精確注音 -->
+        <div class="idiom-container">
+            <!-- 1. 風 (ㄈㄥ) -->
+            <div class="char-group">
+                <div class="tian-zi-ge"><span class="hanzi">風</span></div>
+                <div class="bopomofo-block">
+                    <span class="bpmf-char">ㄈ</span>
+                    <span class="bpmf-char">ㄥ</span>
+                    <!-- 第一聲無記號 -->
+                </div>
+            </div>
+            
+            <!-- 2. 馳 (ㄔˊ) -->
+            <div class="char-group">
+                <div class="tian-zi-ge"><span class="hanzi">馳</span></div>
+                <div class="bopomofo-block">
+                    <span class="bpmf-char">ㄔ</span>
+                    <span class="tone tone-2-chi">ˊ</span>
+                </div>
+            </div>
+
+            <!-- 3. 電 (ㄉㄧㄢˋ) -->
+            <div class="char-group">
+                <div class="tian-zi-ge"><span class="hanzi">電</span></div>
+                <div class="bopomofo-block">
+                    <span class="bpmf-char">ㄉ</span>
+                    <span class="bpmf-char">ㄧ</span> <!-- 此處因為是水平寫作模式+Flex直排，一必定是平的 -->
+                    <span class="bpmf-char">ㄢ</span>
+                    <span class="tone tone-4-dian">ˋ</span>
+                </div>
+            </div>
+
+            <!-- 4. 掣 (ㄔㄜˋ) -->
+            <div class="char-group">
+                <div class="tian-zi-ge"><span class="hanzi">掣</span></div>
+                <div class="bopomofo-block">
+                    <span class="bpmf-char">ㄔ</span>
+                    <span class="bpmf-char">ㄜ</span>
+                    <span class="tone tone-4-che">ˋ</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <h2>典故簡介</h2>
+        <p>「風馳電掣」形容速度極快，就像疾風奔馳、閃電劃過天空一般。此語源於古人對自然現象的比喻：風行迅疾、電光一閃即逝，因此常被用來形容車馬奔走、軍隊行軍或消息傳播的速度極其迅速。後來逐漸成為形容一切動作敏捷、來去如飛的常用成語。</p>
+        
+        <h2>意思</h2>
+        <p>形容速度極快，如風般奔馳、如閃電般迅速。</p>
+    </footer>
+
+    <!-- Canvas 動畫邏輯 (Vector Loop) -->
+    <script>
+        const canvas = document.getElementById('animCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 處理高解析度螢幕 (Retina)
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const rect = container.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            
+            canvas.width = 800 * dpr;
+            canvas.height = 400 * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 角色姿勢定義常數
+        const POSE_STAND = 0;
+        const POSE_CROUCH = 1;
+        const POSE_ATTACK = 2;
+        const POSE_SHEATHE = 3;
+        const POSE_ENEMY_GUARD = 4;
+
+        // 動畫狀態變數
+        let frame = 0;
+        let lightningPath = [];
+        let enemySplit = 0; // 0 代表未切開，大於 0 代表切開的偏移量
+        let windParticles = [];
+
+        // 初始化背景風效線條
+        for(let i=0; i<15; i++) {
+            windParticles.push({
+                x: Math.random() * 800,
+                y: Math.random() * 400,
+                length: 50 + Math.random() * 150,
+                speed: 15 + Math.random() * 20
+            });
+        }
+
+        // 繪製火柴人/劍客的共用函數
+        // x, y: 基準點(骨盆)
+        // facing: 1 偏右, -1 偏左
+        function drawSamurai(ctx, x, y, pose, facing) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(facing, 1); // 處理左右翻轉
+
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#1a1a1a'; // 剪影顏色
+            ctx.lineWidth = 8;
+
+            // 定義各部位座標 (皆為面向右側的相對座標)
+            let head, bodyEnd, legF, legB, armB_elbow, armB_hand, armF_elbow, armF_hand;
+            let swordStart = null, swordEnd = null, sheathStart = null, sheathEnd = null;
+
+            if (pose === POSE_STAND) {
+                head = {x: 0, y: -50};
+                bodyEnd = {x: 0, y: -40};
+                legF = {x: 10, y: 40}; legB = {x: -15, y: 40};
+                armB_elbow = {x: -15, y: -15}; armB_hand = {x: -5, y: 5}; // 扶刀鞘
+                armF_elbow = {x: 10, y: -10}; armF_hand = {x: 0, y: 15};  // 自然下垂
+                sheathStart = {x: -30, y: 15}; sheathEnd = {x: 20, y: -10};
+            } 
+            else if (pose === POSE_CROUCH) {
+                // 壓低重心準備拔刀
+                head = {x: 15, y: -35};
+                bodyEnd = {x: -10, y: -25};
+                legF = {x: 20, y: 40}; legB = {x: -30, y: 40};
+                armB_elbow = {x: -15, y: -10}; armB_hand = {x: 5, y: 5};   // 扶刀鞘
+                armF_elbow = {x: 15, y: -10}; armF_hand = {x: 5, y: 5};    // 握刀柄
+                sheathStart = {x: -25, y: 15}; sheathEnd = {x: 25, y: 0};
+            }
+            else if (pose === POSE_ATTACK) {
+                // 單膝微蹲、頭微低、單手持刀朝天、背對敵人 (帥氣殘心)
+                head = {x: 25, y: -10};      // 頭部向下壓低
+                bodyEnd = {x: 15, y: -15};   // 身體前傾，重心降低
+                legF = {x: 30, y: 40};       // 前腳踏穩
+                legB = {x: -40, y: 40};      // 後腳向後大幅拉開(呈現單膝微蹲感)
+                armB_elbow = {x: 0, y: 5};   // 未持刀的手自然微縮下垂
+                armB_hand = {x: 10, y: 20};
+                armF_elbow = {x: -5, y: -35};// 持刀手向後上方高舉
+                armF_hand = {x: -10, y: -55};
+                sheathStart = {x: -25, y: 5}; sheathEnd = {x: 20, y: 20};
+                swordStart = armF_hand; 
+                swordEnd = {x: -15, y: -140}; // 刀刃筆直指朝天
+            }
+            else if (pose === POSE_SHEATHE) {
+                // 收刀姿勢
+                head = {x: 0, y: -45};
+                bodyEnd = {x: 0, y: -35};
+                legF = {x: 10, y: 40}; legB = {x: -15, y: 40};
+                armB_elbow = {x: -15, y: -15}; armB_hand = {x: 0, y: 0};
+                armF_elbow = {x: 20, y: -10}; armF_hand = {x: -5, y: -5};
+                sheathStart = {x: -30, y: 15}; sheathEnd = {x: 20, y: -10};
+                swordStart = armF_hand; swordEnd = {x: -25, y: 10}; // 插回一半
+            }
+            else if (pose === POSE_ENEMY_GUARD) {
+                // 敵人防禦姿勢
+                head = {x: 0, y: -45};
+                bodyEnd = {x: 0, y: -35};
+                legF = {x: 15, y: 40}; legB = {x: -20, y: 40};
+                armB_elbow = {x: 10, y: -20}; armB_hand = {x: 20, y: -10};
+                armF_elbow = {x: -10, y: -20}; armF_hand = {x: 20, y: -10};
+                swordStart = armF_hand; swordEnd = {x: 15, y: -70}; // 舉刀
+            }
+
+            // 繪製身體結構
+            ctx.beginPath();
+            // 身體
+            ctx.moveTo(bodyEnd.x, bodyEnd.y);
+            ctx.lineTo(0, 0); // 骨盆
+            // 腿
+            ctx.lineTo(legF.x, legF.y);
+            ctx.moveTo(0, 0);
+            ctx.lineTo(legB.x, legB.y);
+            ctx.stroke();
+
+            // 手臂 (後)
+            ctx.beginPath();
+            ctx.moveTo(bodyEnd.x, bodyEnd.y + 10);
+            ctx.lineTo(armB_elbow.x, armB_elbow.y);
+            ctx.lineTo(armB_hand.x, armB_hand.y);
+            ctx.stroke();
+
+            // 刀鞘
+            if (sheathStart && sheathEnd) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 6;
+                ctx.moveTo(sheathStart.x, sheathStart.y);
+                ctx.lineTo(sheathEnd.x, sheathEnd.y);
+                ctx.stroke();
+            }
+
+            // 刀刃
+            if (swordStart && swordEnd) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#aaa'; // 金屬色
+                ctx.lineWidth = 4;
+                ctx.moveTo(swordStart.x, swordStart.y);
+                ctx.lineTo(swordEnd.x, swordEnd.y);
+                ctx.stroke();
+            }
+
+            // 身體
+            ctx.beginPath();
+            ctx.strokeStyle = '#1a1a1a';
+            ctx.lineWidth = 8;
+            ctx.moveTo(bodyEnd.x, bodyEnd.y);
+            ctx.lineTo(0, 0); 
+            ctx.stroke();
+
+            // 手臂 (前)
+            ctx.beginPath();
+            ctx.moveTo(bodyEnd.x, bodyEnd.y + 10);
+            ctx.lineTo(armF_elbow.x, armF_elbow.y);
+            ctx.lineTo(armF_hand.x, armF_hand.y);
+            ctx.stroke();
+
+            // 頭部
+            ctx.beginPath();
+            ctx.arc(head.x, head.y, 14, 0, Math.PI * 2);
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // 產生閃電路徑
+        function generateLightning(x1, y1, x2, y2) {
+            let points = [{x: x1, y: y1}];
+            const steps = 12;
+            for (let i = 1; i < steps; i++) {
+                let t = i / steps;
+                let nx = x1 + (x2 - x1) * t;
+                let ny = y1 + (y2 - y1) * t;
+                // 加入亂數偏移產生鋸齒
+                nx += (Math.random() - 0.5) * 80;
+                ny += (Math.random() - 0.5) * 60;
+                points.push({x: nx, y: ny});
+            }
+            points.push({x: x2, y: y2});
+            return points;
+        }
+
+        // 主動畫迴圈 (Vector Loop)
+        function animate() {
+            ctx.clearRect(0, 0, 800, 400);
+
+            // 總幀數週期
+            const totalFrames = 350;
+            let t = frame % totalFrames;
+
+            let heroX = 150;
+            let heroY = 280;
+            let heroPose = POSE_STAND;
+            let heroFacing = 1;
+
+            let enemyX = 550; // 將敵人往左移一點，騰出畫面空間給主角的帥氣姿勢
+            let enemyY = 280;
+            let enemyPose = POSE_ENEMY_GUARD;
+            let isBgDark = false;
+            let isFlash = false;
+
+            // --- 狀態機邏輯 ---
+            if (t < 80) {
+                // 階段 1: 對峙 (畫風線)
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                windParticles.forEach(p => {
+                    p.x -= p.speed;
+                    if(p.x < -p.length) p.x = 800;
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x + p.length, p.y);
+                });
+                ctx.stroke();
+            } 
+            else if (t >= 80 && t < 120) {
+                // 階段 2: 主角壓低重心 (蓄力)
+                heroPose = POSE_CROUCH;
+            } 
+            else if (t === 120) {
+                // 階段 3: 觸發閃電斬擊 (瞬間)
+                lightningPath = generateLightning(heroX, heroY - 20, enemyX + 100, enemyY - 20);
+                isFlash = true;
+            } 
+            else if (t > 120 && t < 135) {
+                // 階段 4: 閃電與黑背景殘留
+                heroX = enemyX + 160; // 拉大衝刺距離，確保兩人清楚切割不重疊
+                heroFacing = 1;      // 【修改】：面向右邊，背對被砍的敵人
+                heroPose = POSE_ATTACK;
+                isBgDark = true;
+            } 
+            else if (t >= 135 && t < 220) {
+                // 階段 5: 殘心 (揮劍後定格)
+                heroX = enemyX + 160;
+                heroFacing = 1;      // 【修改】：背對敵人
+                heroPose = POSE_ATTACK;
+            } 
+            else if (t >= 220 && t < 280) {
+                // 階段 6: 敵人裂開，主角收刀
+                heroX = enemyX + 160;
+                heroFacing = 1;      // 【修改】：背對敵人收刀
+                heroPose = POSE_SHEATHE;
+                enemySplit = (t - 220) * 0.8; // 增加裂開偏移量
+            } 
+            else {
+                // 階段 7: 復原準備下一次輪迴
+                heroX = enemyX + 160;
+                heroFacing = 1;      // 【修改】：保持背對直到重置
+                heroPose = POSE_STAND;
+                if(t === totalFrames - 1) {
+                    enemySplit = 0; // 重置
+                }
+            }
+
+            // --- 渲染層 ---
+
+            // 全白閃光特效
+            if (isFlash) {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.fillRect(0, 0, 800, 400);
+            }
+
+            // 壓暗背景特效 (凸顯閃電)
+            if (isBgDark) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, 800, 400);
+            }
+
+            // 刀光殘留特效 (讓結尾 pose 更帥)
+            if (t > 120 && t < 160) {
+                let alpha = 1 - (t - 120) / 40;
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(enemyX - 80, enemyY - 10); // 從敵人身後
+                ctx.lineTo(heroX + 80, heroY - 10);  // 劃向主角身後，配合新距離縮短延伸避免出框
+                ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.lineWidth = 1 + alpha * 4;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#00ffff';
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 繪製閃電特效
+            if (isBgDark && lightningPath.length > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(lightningPath[0].x, lightningPath[0].y);
+                for(let i = 1; i < lightningPath.length; i++){
+                    ctx.lineTo(lightningPath[i].x, lightningPath[i].y);
+                }
+                // 發光效果
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#00ffff';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 4 + Math.random() * 4; // 閃爍粗細
+                ctx.stroke();
+
+                // 分支閃電
+                if (Math.random() > 0.5) {
+                    ctx.beginPath();
+                    ctx.moveTo(lightningPath[3].x, lightningPath[3].y);
+                    ctx.lineTo(lightningPath[3].x + 40, lightningPath[3].y - 50);
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // 繪製敵人 (處理裂開與紅色斬擊特效)
+            const cutStartX = enemyX - 80;
+            const cutStartY = enemyY - 20;
+            const cutEndX = enemyX + 80;
+            const cutEndY = enemyY + 20;
+
+            if (enemySplit === 0) {
+                drawSamurai(ctx, enemyX, enemyY, enemyPose, -1);
+                
+                // 砍中瞬間出現的紅色斬擊線條
+                if (t > 120 && t < 220) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.strokeStyle = 'rgba(255, 0, 0, 0.9)';
+                    ctx.lineWidth = 4;
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = 'red';
+                    ctx.moveTo(cutStartX, cutStartY);
+                    ctx.lineTo(cutEndX, cutEndY);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            } else {
+                // 繪製下半身 (利用 Clip 遮罩精確切割)
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(cutStartX - 200, 400);
+                ctx.lineTo(cutStartX - 200, cutStartY - 50);
+                ctx.lineTo(cutEndX + 200, cutEndY + 50);
+                ctx.lineTo(cutEndX + 200, 400);
+                ctx.closePath();
+                ctx.clip();
+                drawSamurai(ctx, enemyX, enemyY, enemyPose, -1);
+                ctx.restore();
+
+                // 繪製上半身 (加上滑落偏移量)
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(cutStartX - 200, -100);
+                ctx.lineTo(cutEndX + 200, -100);
+                ctx.lineTo(cutEndX + 200, cutEndY + 50);
+                ctx.lineTo(cutStartX - 200, cutStartY - 50);
+                ctx.closePath();
+                ctx.clip();
+                // 讓上半身沿著切割線滑動
+                drawSamurai(ctx, enemyX + enemySplit, enemyY + enemySplit * 0.3, enemyPose, -1);
+                ctx.restore();
+
+                // 殘留的紅線跟著淡出
+                if (t < 250) {
+                    let redAlpha = 1 - (t - 220) / 30;
+                    if (redAlpha < 0) redAlpha = 0;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.strokeStyle = `rgba(255, 0, 0, ${redAlpha})`;
+                    ctx.lineWidth = 4;
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = 'red';
+                    ctx.moveTo(cutStartX, cutStartY);
+                    ctx.lineTo(cutEndX, cutEndY);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            // 繪製主角
+            drawSamurai(ctx, heroX, heroY, heroPose, heroFacing);
+
+            // 地板線
+            ctx.beginPath();
+            ctx.moveTo(0, 320);
+            ctx.lineTo(800, 320);
+            ctx.strokeStyle = isBgDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 繪製「斬」字震撼特效 (置於最上層)
+            if (t >= 120 && t < 200) {
+                let zhanAlpha = 1;
+                let zhanScale = 1;
+                
+                if (t < 130) {
+                    // 瞬間放大出現，帶來打擊感
+                    zhanScale = 3 - (t - 120) * 0.2; 
+                } else if (t > 160) {
+                    // 緩慢淡出
+                    zhanAlpha = 1 - (t - 160) / 40;
+                }
+                
+                ctx.save();
+                ctx.translate(400, 200);
+                ctx.scale(zhanScale, zhanScale);
+                ctx.font = 'bold 160px "DFKai-SB", "BiauKai", serif'; 
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = `rgba(220, 20, 20, ${zhanAlpha})`;
+                ctx.shadowBlur = 30;
+                ctx.shadowColor = `rgba(255, 255, 255, ${zhanAlpha * 0.8})`;
+                ctx.fillText('斬', 0, 0);
+                ctx.restore();
+            }
+
+            frame++;
+            requestAnimationFrame(animate);
+        }
+
+        // 啟動動畫
+        animate();
+
+    </script>
+</body>
+</html>
